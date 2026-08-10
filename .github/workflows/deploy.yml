@@ -43,22 +43,31 @@ jobs:
 
           HASH=$(printf '%s' "$PASSWORD" | sha256sum | cut -d' ' -f1)
 
-          # Verify placeholders exist in built HTML
-          grep -q "__PASSWORD_HASH__" dist/index.html || { echo "::error::__PASSWORD_HASH__ not found"; exit 1; }
-          grep -q "__SUPABASE_URL__"  dist/index.html || { echo "::error::__SUPABASE_URL__ not found";  exit 1; }
-          grep -q "__SUPABASE_ANON__" dist/index.html || { echo "::error::__SUPABASE_ANON__ not found"; exit 1; }
+          # Use Python for the replacement — sed breaks on JWT dots/slashes
+          # and special characters in Supabase keys. Python's str.replace is
+          # literal and handles any character safely.
+          python3 - "$HASH" "$SUPABASE_URL" "$SUPABASE_ANON" << 'PYEOF'
+import sys, pathlib
 
-          sed -i "s|__PASSWORD_HASH__|$HASH|g"              dist/index.html
-          sed -i "s|__SUPABASE_URL__|$SUPABASE_URL|g"        dist/index.html
-          sed -i "s|__SUPABASE_ANON__|$SUPABASE_ANON|g"      dist/index.html
+hash_val, sb_url, sb_anon = sys.argv[1], sys.argv[2], sys.argv[3]
 
-          # Fail loudly if any placeholder remains
-          if grep -qE "__PASSWORD_HASH__|__SUPABASE_URL__|__SUPABASE_ANON__" dist/index.html; then
-            echo "::error::A placeholder was not replaced. Check secret names match exactly."
-            exit 1
-          fi
+p = pathlib.Path('dist/index.html')
+html = p.read_text()
 
-          echo "✓ All secrets injected"
+if '__PASSWORD_HASH__' not in html: raise SystemExit('ERROR: __PASSWORD_HASH__ not found in dist/index.html')
+if '__SUPABASE_URL__'  not in html: raise SystemExit('ERROR: __SUPABASE_URL__ not found in dist/index.html')
+if '__SUPABASE_ANON__' not in html: raise SystemExit('ERROR: __SUPABASE_ANON__ not found in dist/index.html')
+
+html = html.replace('__PASSWORD_HASH__', hash_val)
+html = html.replace('__SUPABASE_URL__',  sb_url)
+html = html.replace('__SUPABASE_ANON__', sb_anon)
+
+if any(x in html for x in ['__PASSWORD_HASH__', '__SUPABASE_URL__', '__SUPABASE_ANON__']):
+    raise SystemExit('ERROR: A placeholder was not replaced — check secret names.')
+
+p.write_text(html)
+print(f'✓ Injected hash={hash_val[:8]}… url={sb_url[:30]}… anon={sb_anon[:20]}…')
+PYEOF
 
       - uses: actions/upload-pages-artifact@v3
         with:
