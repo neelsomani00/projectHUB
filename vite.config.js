@@ -24,5 +24,5 @@ function injectRuntimePlugin() {
 // If your site is at username.github.io/reponame/ set base: '/reponame/'
 export default defineConfig({
   plugins: [react(), injectRuntimePlugin()],
-  base: '/',
+  base: '/projectHUB/',
 });
