@@ -1,0 +1,76 @@
+name: Deploy ProjectHUB
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Inject runtime secrets
+        env:
+          PASSWORD:      ${{ secrets.PASSWORD }}
+          SUPABASE_URL:  ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON: ${{ secrets.SUPABASE_ANON }}
+        run: |
+          fail=0
+          [ -z "$PASSWORD" ]      && echo "::error::Secret PASSWORD is not set."      && fail=1
+          [ -z "$SUPABASE_URL" ]  && echo "::error::Secret SUPABASE_URL is not set."  && fail=1
+          [ -z "$SUPABASE_ANON" ] && echo "::error::Secret SUPABASE_ANON is not set." && fail=1
+          [ $fail -eq 1 ] && exit 1
+
+          HASH=$(printf '%s' "$PASSWORD" | sha256sum | cut -d' ' -f1)
+
+          # Verify placeholders exist in built HTML
+          grep -q "__PASSWORD_HASH__" dist/index.html || { echo "::error::__PASSWORD_HASH__ not found"; exit 1; }
+          grep -q "__SUPABASE_URL__"  dist/index.html || { echo "::error::__SUPABASE_URL__ not found";  exit 1; }
+          grep -q "__SUPABASE_ANON__" dist/index.html || { echo "::error::__SUPABASE_ANON__ not found"; exit 1; }
+
+          sed -i "s|__PASSWORD_HASH__|$HASH|g"              dist/index.html
+          sed -i "s|__SUPABASE_URL__|$SUPABASE_URL|g"        dist/index.html
+          sed -i "s|__SUPABASE_ANON__|$SUPABASE_ANON|g"      dist/index.html
+
+          # Fail loudly if any placeholder remains
+          if grep -qE "__PASSWORD_HASH__|__SUPABASE_URL__|__SUPABASE_ANON__" dist/index.html; then
+            echo "::error::A placeholder was not replaced. Check secret names match exactly."
+            exit 1
+          fi
+
+          echo "✓ All secrets injected"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

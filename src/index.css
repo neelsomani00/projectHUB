@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    @apply bg-bg text-ink;
+  }
+
+  body {
+    font-family: 'JetBrains Mono', monospace;
+    /* Layered background: soft glows in the corners + a faint scanline texture.
+       Tailwind's arbitrary-value utilities can express single gradients but
+       stacking multiple background layers reads much cleaner here as plain CSS. */
+    background-image: radial-gradient(ellipse 900px 500px at 15% -10%, rgba(63, 224, 255, 0.1), transparent 60%),
+      radial-gradient(ellipse 800px 500px at 100% 0%, rgba(255, 79, 216, 0.08), transparent 55%),
+      repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 3px);
+  }
+
+  ::selection {
+    background: #3fe0ff;
+    color: #04121a;
+  }
+
+  ::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer utilities {
+  /* Per-status CSS custom property, set via a Tailwind class like `.status-progress`.
+     Children reference `var(--status-color)` for borders/dots/text so the whole
+     card (border, dot, text) recolors from a single source. Add new statuses in
+     src/lib/statuses.js AND mirror the color here. */
+  .status-planning {
+    --status-color: theme('colors.cyan');
+    --status-color-dim: rgba(63, 224, 255, 0.14);
+  }
+  .status-progress {
+    --status-color: theme('colors.magenta');
+    --status-color-dim: rgba(255, 79, 216, 0.14);
+  }
+  .status-hold {
+    --status-color: theme('colors.amber');
+    --status-color-dim: rgba(255, 184, 77, 0.14);
+  }
+  .status-done {
+    --status-color: theme('colors.lime');
+    --status-color-dim: rgba(157, 255, 92, 0.14);
+  }
+  .status-archived {
+    --status-color: theme('colors.violet');
+    --status-color-dim: rgba(164, 139, 255, 0.14);
+  }
+}
